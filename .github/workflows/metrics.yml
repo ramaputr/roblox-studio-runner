@@ -1,0 +1,43 @@
+name: metrics
+# Tarik data harian: snapshot CCU tiap 6 jam, rekap telemetri kemarin 00:30 UTC (07:30 WIB).
+# Data disimpan di branch PRIVAT `liveops-data` (bukan artifact publik). Log publik bisu.
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+    inputs:
+      mode: { description: "snapshot | daily", required: false, default: daily }
+permissions: { contents: read }
+concurrency: { group: metrics, cancel-in-progress: false }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ vars.PRIVATE_REPO }}", ref: main, token: "${{ secrets.PRIVATE_REPO_TOKEN }}", path: studio, persist-credentials: false }
+      - name: Siapkan branch data privat
+        env: { T: "${{ secrets.PRIVATE_REPO_TOKEN }}", R: "${{ vars.PRIVATE_REPO }}" }
+        run: |
+          U="https://x-access-token:${T}@github.com/${R}.git"
+          if git ls-remote --exit-code --heads "$U" liveops-data >/dev/null 2>&1; then
+            git clone -q --depth 30 -b liveops-data "$U" data
+          else
+            git init -q -b liveops-data data
+          fi
+      - name: Tarik metrik
+        env:
+          ROBLOX_API_KEY_READ: ${{ secrets.ROBLOX_API_KEY_READ }}
+          MODE: ${{ github.event.inputs.mode || (github.event.schedule == '30 0 * * *' && 'daily' || 'snapshot') }}
+        run: python3 studio/tools/pull_metrics.py "$MODE" --games studio/config/games.json --data data
+      - name: Simpan ke repo privat
+        env: { T: "${{ secrets.PRIVATE_REPO_TOKEN }}", R: "${{ vars.PRIVATE_REPO }}" }
+        working-directory: data
+        run: |
+          git config user.name metrics-bot; git config user.email metrics-bot@users.noreply.github.com
+          git add -A; git diff --cached --quiet && { echo "no new data"; exit 0; }
+          git commit -qm "metrics $(date -u +%FT%TZ)"
+          git push -q "https://x-access-token:${T}@github.com/${R}.git" HEAD:liveops-data >/dev/null 2>&1 && echo "saved"

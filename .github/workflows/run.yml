@@ -147,7 +147,7 @@ jobs:
           STAGING_PLACE_ID: ${{ vars.STAGING_PLACE_ID }}
         run: |
           bash ../runner/scripts/quiet.sh deps pip install requests
-          bash ../runner/scripts/quiet.sh resolve python tools/resolve_meshes.py
+          bash ../runner/scripts/quiet.sh resolve python tools/resolve_meshes.py || echo "resolve belum lengkap, simpan sebagian"
           bash ../runner/scripts/quiet.sh gen python tools/gen_mesh_templates.py
       - name: Simpan hasil ke repo PRIVAT
         working-directory: studio

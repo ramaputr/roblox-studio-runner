@@ -112,6 +112,13 @@ jobs:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY_STAGING }}
           ROBLOX_CREATOR_USER_ID: ${{ vars.ROBLOX_CREATOR_USER_ID }}
         run: bash ../runner/scripts/quiet.sh upload python tools/upload_meshes.py
+      - name: Upload tekstur
+        if: always()
+        working-directory: studio
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY_STAGING }}
+          ROBLOX_CREATOR_USER_ID: ${{ vars.ROBLOX_CREATOR_USER_ID }}
+        run: bash ../runner/scripts/quiet.sh upload python tools/upload_textures.py
       - name: Simpan id mesh ke repo PRIVAT
         if: always()
         working-directory: studio
@@ -119,7 +126,7 @@ jobs:
         run: |
           git config user.name studio-bot; git config user.email studio-bot@users.noreply.github.com
           BR="meshes/ids-$(date +%Y%m%d-%H%M%S)"
-          git checkout -q -b "$BR"; git add config/mesh_ids.json src/shared/MeshIds.json
+          git checkout -q -b "$BR"; git add config/mesh_ids.json src/shared/MeshIds.json config/texture_ids.json src/shared/TextureIds.json
           git diff --cached --quiet && { echo "no changes"; exit 0; }
           git commit -qm "[$BR] mesh ids"
           git push -q "https://x-access-token:${TOKEN}@github.com/${PRIVATE_REPO}.git" "$BR" >/dev/null 2>&1

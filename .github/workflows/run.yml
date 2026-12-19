@@ -113,6 +113,7 @@ jobs:
           ROBLOX_CREATOR_USER_ID: ${{ vars.ROBLOX_CREATOR_USER_ID }}
         run: bash ../runner/scripts/quiet.sh upload python tools/upload_meshes.py
       - name: Simpan id mesh ke repo PRIVAT
+        if: always()
         working-directory: studio
         env: { TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
         run: |

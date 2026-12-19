@@ -4,7 +4,7 @@ name: run
 on:
   workflow_dispatch:
     inputs:
-      job:   { description: "agent | gates | meshes | resolve | staging | production", required: true, default: gates }
+      job:   { description: "agent | gates | meshes | resolve | probe | staging | production", required: true, default: gates }
       agent: { description: "nama agen (untuk job=agent)", required: false, default: producer }
       task:  { description: "instruksi agen", required: false, default: "Susun daily report" }
       ref:   { description: "branch privat", required: false, default: main }
@@ -170,6 +170,31 @@ jobs:
           echo "pushed hasil ke repo privat"
       - if: always()
         env: { PRIVATE_REPO_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", TITLE: "resolve" }
+        run: bash runner/scripts/report.sh
+
+  probe:
+    needs: guard
+    if: ${{ (github.event.inputs.job || 'agent') == 'probe' }}
+    runs-on: ubuntu-latest
+    env: { STAGE: probe, PROGRESS_WEBHOOK: "${{ secrets.PROGRESS_WEBHOOK }}", PROGRESS_MSG: "${{ needs.guard.outputs.msg }}" }
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.PRIVATE_REPO }}", ref: "${{ env.REF }}", token: "${{ secrets.PRIVATE_REPO_TOKEN }}", path: studio, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: runner }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - working-directory: studio
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY_STAGING }}
+          STAGING_UNIVERSE_ID: ${{ vars.STAGING_UNIVERSE_ID }}
+          STAGING_PLACE_ID: ${{ vars.STAGING_PLACE_ID }}
+        run: |
+          bash ../runner/scripts/quiet.sh deps pip install requests
+          bash ../runner/scripts/quiet.sh probe python tools/probe_server.py || echo "probe gagal"
+      - if: always()
+        env: { PRIVATE_REPO_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", TITLE: "probe" }
         run: bash runner/scripts/report.sh
 
   staging:

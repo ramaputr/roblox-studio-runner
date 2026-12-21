@@ -4,7 +4,7 @@ name: run
 on:
   workflow_dispatch:
     inputs:
-      job:   { description: "agent | gates | meshes | resolve | probe | staging | production", required: true, default: gates }
+      job:   { description: "agent | gates | meshes | resolve | probe | lab | staging | production", required: true, default: gates }
       agent: { description: "nama agen (untuk job=agent)", required: false, default: producer }
       task:  { description: "instruksi agen", required: false, default: "Susun daily report" }
       ref:   { description: "branch privat", required: false, default: main }
@@ -195,6 +195,44 @@ jobs:
           bash ../runner/scripts/quiet.sh probe python tools/probe_server.py || echo "probe gagal"
       - if: always()
         env: { PRIVATE_REPO_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", TITLE: "probe" }
+        run: bash runner/scripts/report.sh
+
+  lab:
+    needs: guard
+    if: ${{ (github.event.inputs.job || 'agent') == 'lab' }}
+    runs-on: ubuntu-latest
+    env: { STAGE: lab, PROGRESS_WEBHOOK: "${{ secrets.PROGRESS_WEBHOOK }}", PROGRESS_MSG: "${{ needs.guard.outputs.msg }}" }
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.PRIVATE_REPO }}", ref: "${{ env.REF }}", token: "${{ secrets.PRIVATE_REPO_TOKEN }}", path: studio, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: runner }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - working-directory: studio
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY_STAGING }}
+          ROBLOX_CREATOR_USER_ID: ${{ vars.ROBLOX_CREATOR_USER_ID }}
+          STAGING_UNIVERSE_ID: ${{ vars.STAGING_UNIVERSE_ID }}
+          STAGING_PLACE_ID: ${{ vars.STAGING_PLACE_ID }}
+        run: |
+          bash ../runner/scripts/quiet.sh deps pip install requests
+          bash ../runner/scripts/quiet.sh lab python tools/lab.py || echo "lab gagal"
+      - name: Simpan hasil ke repo PRIVAT
+        if: always()
+        working-directory: studio
+        env: { TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          [ -d lab_out ] || { echo "no output"; exit 0; }
+          git config user.name studio-bot; git config user.email studio-bot@users.noreply.github.com
+          BR="lab/out-$(date +%Y%m%d-%H%M%S)"
+          git checkout -q -b "$BR"; git add -f lab_out
+          git commit -qm "[$BR] lab output"
+          git push -q "https://x-access-token:${TOKEN}@github.com/${PRIVATE_REPO}.git" "$BR" >/dev/null 2>&1
+          echo "pushed hasil ke repo privat"
+      - if: always()
+        env: { PRIVATE_REPO_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", TITLE: "lab" }
         run: bash runner/scripts/report.sh
 
   staging:

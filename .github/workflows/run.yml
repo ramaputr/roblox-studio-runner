@@ -4,7 +4,7 @@ name: run
 on:
   workflow_dispatch:
     inputs:
-      job:   { description: "agent | gates | meshes | resolve | probe | lab | staging | production", required: true, default: gates }
+      job:   { description: "agent | gates | meshes | resolve | probe | lab | staging | setup-staging | setup-production | production", required: true, default: gates }
       agent: { description: "nama agen (untuk job=agent)", required: false, default: producer }
       task:  { description: "instruksi agen", required: false, default: "Susun daily report" }
       ref:   { description: "branch privat", required: false, default: main }
@@ -265,6 +265,86 @@ jobs:
       - env: { DISCORD_WEBHOOK_URL: "${{ secrets.DISCORD_WEBHOOK_URL }}" }
         working-directory: studio
         run: bash ../runner/scripts/quiet.sh notify python orchestrator/notify.py "Staging siap & lolos bot test."
+
+  setup-staging:
+    # Halaman toko (nama, deskripsi, ikon, thumbnail, item). Tidak menerbitkan place, tidak menyentuh audiens.
+    needs: guard
+    if: ${{ (github.event.inputs.job || 'agent') == 'setup-staging' }}
+    runs-on: ubuntu-latest
+    env: { STAGE: staging-setup, PROGRESS_WEBHOOK: "${{ secrets.PROGRESS_WEBHOOK }}", PROGRESS_MSG: "${{ needs.guard.outputs.msg }}" }
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.PRIVATE_REPO }}", ref: "${{ env.REF }}", token: "${{ secrets.PRIVATE_REPO_TOKEN }}", path: studio, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: runner }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: CompeyDev/setup-rokit@v0.1.2
+      - working-directory: studio
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY_STAGING }}
+          ROBLOX_CREATOR_USER_ID: ${{ vars.ROBLOX_CREATOR_USER_ID }}
+          STAGING_UNIVERSE_ID: ${{ vars.STAGING_UNIVERSE_ID }}
+          STAGING_PLACE_ID: ${{ vars.STAGING_PLACE_ID }}
+        run: |
+          bash ../runner/scripts/quiet.sh build rokit install --no-trust-check
+          bash ../runner/scripts/quiet.sh setup python tools/setup_game.py --kind staging
+      - name: Simpan hasil ke repo PRIVAT
+        if: always()
+        working-directory: studio
+        env: { TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          [ -d setup_out ] || { echo "no output"; exit 0; }
+          git config user.name studio-bot; git config user.email studio-bot@users.noreply.github.com
+          BR="setup/staging-$(date +%Y%m%d-%H%M%S)"
+          git checkout -q -b "$BR"; git add -f setup_out
+          git commit -qm "[$BR] setup output"
+          git push -q "https://x-access-token:${TOKEN}@github.com/${PRIVATE_REPO}.git" "$BR" >/dev/null 2>&1
+          echo "pushed hasil ke repo privat"
+      - if: always()
+        env: { PRIVATE_REPO_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", TITLE: "setup-staging" }
+        run: bash runner/scripts/report.sh
+
+  setup-production:
+    # Halaman toko (nama, deskripsi, ikon, thumbnail, item). Tidak menerbitkan place, tidak menyentuh audiens.
+    needs: guard
+    if: ${{ (github.event.inputs.job || 'agent') == 'setup-production' && github.event.inputs.ref == 'main' }}
+    runs-on: ubuntu-latest
+    env: { STAGE: production-setup, PROGRESS_WEBHOOK: "${{ secrets.PROGRESS_WEBHOOK }}", PROGRESS_MSG: "${{ needs.guard.outputs.msg }}" }
+    environment: production        # Required reviewer = Anda
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.PRIVATE_REPO }}", ref: main, token: "${{ secrets.PRIVATE_REPO_TOKEN }}", path: studio, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: runner }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: CompeyDev/setup-rokit@v0.1.2
+      - working-directory: studio
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY_PROD }}
+          ROBLOX_CREATOR_USER_ID: ${{ vars.ROBLOX_CREATOR_USER_ID }}
+          PROD_UNIVERSE_ID: ${{ vars.PROD_UNIVERSE_ID }}
+          PROD_PLACE_ID: ${{ vars.PROD_PLACE_ID }}
+        run: |
+          bash ../runner/scripts/quiet.sh build rokit install --no-trust-check
+          bash ../runner/scripts/quiet.sh setup python tools/setup_game.py --kind production
+      - name: Simpan hasil ke repo PRIVAT
+        if: always()
+        working-directory: studio
+        env: { TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}" }
+        run: |
+          [ -d setup_out ] || { echo "no output"; exit 0; }
+          git config user.name studio-bot; git config user.email studio-bot@users.noreply.github.com
+          BR="setup/production-$(date +%Y%m%d-%H%M%S)"
+          git checkout -q -b "$BR"; git add -f setup_out
+          git commit -qm "[$BR] setup output"
+          git push -q "https://x-access-token:${TOKEN}@github.com/${PRIVATE_REPO}.git" "$BR" >/dev/null 2>&1
+          echo "pushed hasil ke repo privat"
+      - if: always()
+        env: { PRIVATE_REPO_TOKEN: "${{ secrets.PRIVATE_REPO_TOKEN }}", TITLE: "setup-production" }
+        run: bash runner/scripts/report.sh
 
   production:
     needs: staging

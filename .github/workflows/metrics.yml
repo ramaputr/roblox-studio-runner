@@ -1,9 +1,9 @@
 name: metrics
-# Tarik data harian: snapshot CCU tiap 6 jam, rekap telemetri kemarin 00:30 UTC (07:30 WIB).
+# Tarik data harian: snapshot CCU tiap 2 jam, rekap telemetri kemarin 00:30 UTC (07:30 WIB).
 # Data disimpan di branch PRIVAT `liveops-data` (bukan artifact publik). Log publik bisu.
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "23 */2 * * *"
     - cron: "30 0 * * *"
   workflow_dispatch:
     inputs:

@@ -1,9 +1,11 @@
 name: weekly-report
-# Setiap Selasa 07:00 UTC (14:00 WIB): evaluasi 7 hari, bikin presentasi HTML, simpan di repo privat (reports/); tugas terjadwal memindahkannya ke Drive.
+# Setiap Selasa 00:47 UTC (07:47 WIB); GitHub bisa menundanya beberapa jam (terukur 7 jam 53 menit), tugas Drive menunggu sampai 10:11 UTC.
+# Evaluasi 7 hari, bikin presentasi HTML, simpan di repo privat (reports/); tugas terjadwal memindahkannya ke Drive.
 on:
-  schedule: [{ cron: "0 7 * * 2" }]
+  schedule: [{ cron: "47 0 * * 2" }]
   workflow_dispatch:
 permissions: { contents: read }
+concurrency: { group: metrics, cancel-in-progress: false }   # sama dengan metrics.yml: keduanya menulis cabang liveops-data
 jobs:
   report:
     runs-on: ubuntu-latest
@@ -23,6 +25,9 @@ jobs:
             git init -q -b liveops-data data
           fi
       - run: pip install requests google-auth -q
+      - name: Rekap kemarin dulu (laporan tidak bergantung pada jadwal metrics yang bisa terlambat)
+        env: { ROBLOX_API_KEY_READ: "${{ secrets.ROBLOX_API_KEY_READ }}" }
+        run: python3 studio/tools/pull_metrics.py daily --games studio/config/games.json --data data
       - name: Evaluasi + presentasi (file dikirim ke Google Drive, tidak jadi artifact publik)
         env: { DRIVE_SA_JSON: "${{ secrets.DRIVE_SA_JSON }}", DRIVE_FOLDER_ID: "${{ vars.DRIVE_FOLDER_ID }}", DRIVE_CLIENT_ID: "${{ secrets.DRIVE_CLIENT_ID }}", DRIVE_CLIENT_SECRET: "${{ secrets.DRIVE_CLIENT_SECRET }}", DRIVE_REFRESH_TOKEN: "${{ secrets.DRIVE_REFRESH_TOKEN }}", DRIVE_WEBHOOK_URL: "${{ secrets.DRIVE_WEBHOOK_URL }}", DRIVE_TOKEN: "${{ secrets.DRIVE_TOKEN }}", DISCORD_WEBHOOK_URL: "${{ secrets.DISCORD_WEBHOOK_URL }}" }
         run: bash runner/scripts/quiet.sh report python3 studio/tools/weekly_report.py --data data --games studio/config/games.json --genres studio/config/genres.json --out out

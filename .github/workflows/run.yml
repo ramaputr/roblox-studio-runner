@@ -8,8 +8,6 @@ on:
       agent: { description: "nama agen (untuk job=agent)", required: false, default: producer }
       task:  { description: "instruksi agen", required: false, default: "Susun daily report" }
       ref:   { description: "branch privat", required: false, default: main }
-  schedule:
-    - cron: "0 1 * * *"
 permissions: { contents: read }
 concurrency: { group: "run-${{ github.event.inputs.job || 'agent' }}", cancel-in-progress: false }
 env:
@@ -23,7 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          [ "${{ github.event_name }}" = schedule ] && exit 0
           [ "${{ github.actor }}" = "${{ github.repository_owner }}" ] || { echo "bukan pemilik"; exit 1; }
       - id: p
         env: { PROGRESS_WEBHOOK: "${{ secrets.PROGRESS_WEBHOOK }}" }
